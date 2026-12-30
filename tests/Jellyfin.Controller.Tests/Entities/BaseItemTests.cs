@@ -269,6 +269,28 @@ public class BaseItemTests
         "Blade Runner (1982) [EE by ADM] [480p HEVC AAC]",
         "[Final Cut] [1080p HEVC AAC]",
         "[EE by ADM] [480p HEVC AAC]")]
+    // A hyphen or opening bracket can start the label after the shared UPC.
+    [InlineData(
+        "Pure Country [1992] [imdbid-tt0105191] - UPC 085391259329 - 480p",
+        "Pure Country [1992] [imdbid-tt0105191] - UPC 085391259329 [Fullscreen] - 480p",
+        "480p",
+        "[Fullscreen] - 480p")]
+    // A plain suffix keeps the shared resolution in both labels.
+    [InlineData("Movie - 2160p [DV]", "Movie - 2160p HDR", "2160p [DV]", "2160p HDR")]
+    // Shared descriptors stay in the labels when mixed separators follow them.
+    [InlineData("Movie - 2160p [DV]", "Movie - 2160p - HDR", "2160p [DV]", "2160p - HDR")]
+    [InlineData("Movie - 4K [DV]", "Movie - 4K - HDR", "4K [DV]", "4K - HDR")]
+    [InlineData("Movie - [2160p] [DV]", "Movie - [2160p] - HDR", "[2160p] [DV]", "[2160p] - HDR")]
+    [InlineData("Movie - 2160p HEVC [DV]", "Movie - 2160p HEVC - HDR", "2160p HEVC [DV]", "2160p HEVC - HDR")]
+    [InlineData("Movie - Extended [DV]", "Movie - Extended - HDR", "Extended [DV]", "Extended - HDR")]
+    // Without a space after the hyphen, it can be part of the label.
+    [InlineData("Movie - Audio [Stereo]", "Movie - Audio -6dB", "Audio [Stereo]", "Audio -6dB")]
+    // The reporter's hyphen-only example already has a shared delimiter after the UPC.
+    [InlineData(
+        "The Twilight Saga_ Breaking Dawn - Part 1 [2011] [imdbid-tt1324999] - UPC 031398285151 - 1080p",
+        "The Twilight Saga_ Breaking Dawn - Part 1 [2011] [imdbid-tt1324999] - UPC 031398285151 - Extended Version - 1080p",
+        "1080p",
+        "Extended Version - 1080p")]
     // Numeric version labels: the dot between the digits is a decimal point, not a delimiter, so the
     // prefix retreats past it to the '-' instead of leaving "0" / "11".
     [InlineData(
@@ -592,6 +614,24 @@ public class BaseItemTests
 
         // Opening the primary still defaults to the primary's own (here highest-resolution) source.
         Assert.Equal(primary.Id.ToString("N"), primary.GetMediaSources()[0].Id);
+    }
+
+    [Fact]
+    public void GetMediaSources_MixedVersionSeparators_StripsSharedPrefix()
+    {
+        var (primary, alt1, alt2) = SetupVersionGroup();
+        const string Folder = "/Movies/Pure Country [1992] [imdbid-tt0105191]/";
+        const string SharedName = "Pure Country [1992] [imdbid-tt0105191] - UPC 085391259329";
+        primary.Path = Folder + SharedName + " [Fullscreen] - 480p.mkv";
+        alt1.Path = Folder + SharedName + " - 480p.mkv";
+        alt2.Path = Folder + SharedName + " - 720p.mkv";
+
+        var sources = primary.GetMediaSources();
+
+        Assert.Equal(3, sources.Count);
+        Assert.Equal("[Fullscreen] - 480p", Assert.Single(sources, source => source.Path == primary.Path).Name);
+        Assert.Equal("480p", Assert.Single(sources, source => source.Path == alt1.Path).Name);
+        Assert.Equal("720p", Assert.Single(sources, source => source.Path == alt2.Path).Name);
     }
 
     [Fact]

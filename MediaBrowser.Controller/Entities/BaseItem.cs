@@ -1474,10 +1474,10 @@ namespace MediaBrowser.Controller.Entities
         /// "Greyish") while still trimming the common part when every version is suffixed (e.g.
         /// "- Greyscale" / "- Colorized"). It prefers a structural delimiter ('-', '_', '.') so a
         /// token shared by the descriptors but separated only by spaces (e.g. a common "2160p ") is
-        /// kept in the label, falling back to a space only when no structural delimiter is shared. The
-        /// separators mirror the version delimiters recognised by the naming layer (Emby.Naming
-        /// VideoFlagDelimiters), except that a dot between digits is a decimal point rather than a
-        /// delimiter, so numeric version labels stay whole.
+        /// kept in the label. A space after a shared UPC can mark the boundary when the versions
+        /// use mixed hyphen and bracket separators. The general fallback uses a space only when
+        /// no structural delimiter is shared.
+        /// A dot between digits is a decimal point, so numeric version labels stay whole.
         /// </summary>
         /// <param name="fileNames">The version file names without extension; must contain at least one entry.</param>
         /// <returns>The shared prefix retreated to a separator boundary, or an empty string when none is shared.</returns>
@@ -1511,6 +1511,17 @@ namespace MediaBrowser.Controller.Entities
 
             if (!prefixIsWholeName)
             {
+                // Each filename still has a suffix. A shared UPC can end the prefix when each
+                // suffix begins with a spaced hyphen or an opening bracket.
+                if (prefix.Length > 0
+                    && prefix[^1] == ' '
+                    && EndsWithUpc(prefix.AsSpan(0, prefix.Length - 1))
+                    && fileNames.All(name => name[prefix.Length] == '['
+                        || name.AsSpan(prefix.Length).StartsWith("- ", StringComparison.Ordinal)))
+                {
+                    return prefix;
+                }
+
                 // Retreat to the last structural delimiter ('-', '_', '.'), skipping dots that are
                 // decimal points within a number rather than delimiters (see IsDecimalPoint).
                 var cut = prefix.Length;
@@ -1534,6 +1545,15 @@ namespace MediaBrowser.Controller.Entities
             }
 
             return prefix;
+        }
+
+        private static bool EndsWithUpc(ReadOnlySpan<char> name)
+        {
+            var space = name.LastIndexOf(' ');
+            return space >= 0
+                && space < name.Length - 1
+                && name[..space].EndsWith(" UPC", StringComparison.OrdinalIgnoreCase)
+                && name[(space + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
         }
 
         private static bool IsDecimalPoint(string prefix, int index, IReadOnlyList<string> fileNames)
